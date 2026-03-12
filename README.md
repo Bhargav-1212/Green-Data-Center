@@ -1,6 +1,8 @@
-# 🟢 GreenDC-AI: Intelligent Data Center Optimization
+# 🟢 Green Data Center AI: Intelligent Monitoring & Optimization
 
-**GreenDC-AI** is a cutting-edge, ML-driven monitoring and optimization platform designed to enhance energy efficiency and thermal safety in modern data centers. By combining real-time telemetry with predictive modeling and autonomous AI agents, it reduces power consumption while maintaining strict safety thresholds.
+![Green Data Center Hero](assets/hero.png)
+
+**Green Data Center AI** is a cutting-edge, machine-learning-driven monitoring and optimization platform designed to enhance energy efficiency and thermal safety in modern data centers. By combining real-time telemetry with predictive modeling and autonomous AI agents, it reduces power consumption while maintaining strict safety thresholds.
 
 ---
 
@@ -18,7 +20,7 @@
 - **RL Optimization (Heuristic)**: Graceful policy fallback for autonomous workload migration and cooling adjustments.
 
 ### ⚙️ Full-Stack Architecture
-- **Simulator**: A realistic, time-varying server simulator with thermal lag and hotspot injection capabilities.
+- **Realistic Simulator**: A time-varying server simulator with thermal lag and hotspot injection capabilities.
 - **FastAPI Backend**: A high-performance Python bridge driving the ML inference and data streaming.
 - **React Frontend**: A premium, responsive dashboard with custom Recharts visualizations and a modern sky-blue light theme.
 
@@ -26,8 +28,8 @@
 
 ## 🛠️ Tech Stack
 
-- **Frontend**: React (Vite), Recharts, Lucide Icons, Axios, Vanilla CSS.
-- **Backend**: Python 3.13, FastAPI, Uvicorn, SQLAlchemy (SQLite).
+- **Frontend**: [React](https://reactjs.org/) (Vite), [Recharts](https://recharts.org/), Lucide Icons, Axios.
+- **Backend**: Python 3.13, [FastAPI](https://fastapi.tiangolo.com/), Uvicorn, SQLAlchemy (SQLite).
 - **ML/DS**: TensorFlow, Scikit-learn, XGBoost, Pandas, NumPy.
 
 ---
@@ -71,10 +73,15 @@ Interactive predictive lines showing the thermal future of every server node, al
 ---
 
 ## 📜 Repository Structure
-- `/src`: React components and layouts.
-- `/backend`: FastAPI server, simulator, and agent logic.
-- `/backend/models`: Saved ML model weights (.json / .h5).
-- `datacenter.db`: Persistent SQLite store for telemetry data.
+```
+├── assets/             # Project images and assets
+├── backend/            # FastAPI server, simulator, and agent logic
+│   └── models/         # Saved ML model weights (.json / .h5)
+├── public/             # Static assets for React
+├── src/                # React components and layouts
+├── datacenter.db       # Persistent SQLite store for telemetry data
+└── package.json        # Frontend dependencies
+```
 
 ---
 
@@ -83,4 +90,4 @@ Developed as an integrated proof-of-concept for **Green Data Center Intelligence
 
 ---
 
-*Verified and Pushed to [Bhargav-1212/GDC](https://github.com/Bhargav-1212/GDC.git)*
+*Pushed to [Bhargav-1212/Green-Data-Center](https://github.com/Bhargav-1212/Green-Data-Center.git)*

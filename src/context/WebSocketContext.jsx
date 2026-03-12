@@ -13,11 +13,40 @@ export const WebSocketProvider = ({ children }) => {
     useEffect(() => {
         let ws;
         let reconnectTimeout;
+        let pollInterval;
         
+        const isVercel = window.location.hostname !== 'localhost';
+        const apiBase = isVercel ? '' : 'http://localhost:8000';
+
+        const startPolling = () => {
+            console.log('Starting fallback polling...');
+            pollInterval = setInterval(async () => {
+                try {
+                    const [statusRes, actionsRes] = await Promise.all([
+                        axios.get(`${apiBase}/api/status`),
+                        axios.get(`${apiBase}/api/actions`)
+                    ]);
+                    if (statusRes.data.servers) setStatusData(statusRes.data.servers);
+                    if (actionsRes.data.logs) setActionLogs(actionsRes.data.logs);
+                } catch (e) {
+                    console.error('Polling error:', e);
+                }
+            }, 5000);
+        };
+
         const connect = () => {
+            if (isVercel) {
+                // Skip WS on Vercel and go straight to polling
+                startPolling();
+                return;
+            }
+
             ws = new WebSocket('ws://localhost:8000/ws/status');
             
-            ws.onopen = () => console.log('WebSocket connected');
+            ws.onopen = () => {
+                console.log('WebSocket connected');
+                if (pollInterval) clearInterval(pollInterval);
+            };
             
             ws.onmessage = (event) => {
                 try {
@@ -34,8 +63,11 @@ export const WebSocketProvider = ({ children }) => {
             };
             
             ws.onclose = () => {
-                console.log('WebSocket disconnected. Reconnecting in 5s...');
-                reconnectTimeout = setTimeout(connect, 5000);
+                console.log('WebSocket disconnected. Reconnecting in 5s or starting polling...');
+                if (!isVercel) {
+                    reconnectTimeout = setTimeout(connect, 5000);
+                }
+                if (!pollInterval) startPolling();
             };
             
             ws.onerror = (err) => {
@@ -48,8 +80,9 @@ export const WebSocketProvider = ({ children }) => {
         
         return () => {
             clearTimeout(reconnectTimeout);
+            if (pollInterval) clearInterval(pollInterval);
             if (ws) {
-                ws.onclose = null; // prevent reconnect on intentional unmount
+                ws.onclose = null;
                 ws.close();
             }
         };

@@ -3,7 +3,13 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 from datetime import datetime
 import os
 
-DB_PATH = "sqlite:///./datacenter.db"
+# Handle Vercel DB path (ephemeral /tmp)
+is_vercel = os.environ.get("VERCEL") == "1"
+if is_vercel:
+    DB_PATH = "sqlite:////tmp/datacenter.db"
+else:
+    DB_PATH = "sqlite:///./datacenter.db"
+
 engine = create_engine(DB_PATH, connect_args={"check_same_thread": False})
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()

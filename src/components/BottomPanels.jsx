@@ -20,7 +20,38 @@ const pueSparkline = [
 
 
 function BottomPanels() {
-    const { statusData } = useWebSocketData();
+    const { statusData, facilityData } = useWebSocketData();
+    const [energyHistory, setEnergyHistory] = React.useState([]);
+    const [pueHistory, setPueHistory] = React.useState([]);
+
+    React.useEffect(() => {
+        if (facilityData) {
+            const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            
+            // Energy History (kW)
+            setEnergyHistory(prev => {
+                const newPoint = { 
+                    time, 
+                    actual: facilityData.Cooling_Unit_Power_kW * 10, // Scaling for visual better fit 
+                    baseline: 15.0 
+                };
+                const updated = [...prev, newPoint].slice(-24);
+                return updated;
+            });
+
+            // PUE History
+            const itPower = statusData.reduce((acc, s) => acc + s.power_draw, 0) / 1000; // Total IT Power in kW
+            const coolingPower = facilityData.Cooling_Unit_Power_kW;
+            const currentPue = itPower > 0 ? (itPower + coolingPower) / itPower : 1.24;
+
+            setPueHistory(prev => {
+                const updated = [...prev, { val: parseFloat(currentPue.toFixed(3)) }].slice(-24);
+                return updated;
+            });
+        }
+    }, [facilityData]);
+
+    const latestPue = pueHistory.length > 0 ? pueHistory[pueHistory.length - 1].val : 1.24;
 
     // Dynamically calculate Node Health Distribution
     const counts = { Critical: 0, Warning: 0, Safe: 0, Idle: 0 };
@@ -57,12 +88,12 @@ function BottomPanels() {
                         <Zap size={16} color="var(--accent-primary)" />
                         Real-time Energy Consumption
                     </h3>
-                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Last 24 Hrs</span>
+                    <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>Live Stream</span>
                 </div>
 
                 <div style={{ flex: 1, minHeight: '180px' }}>
                     <ResponsiveContainer width="100%" height="100%">
-                        <ComposedChart data={energyData} margin={{ top: 5, right: 0, left: -20, bottom: 0 }}>
+                        <ComposedChart data={energyHistory.length > 0 ? energyHistory : [{time: '00:00', actual: 0, baseline: 15}]} margin={{ top: 5, right: 0, left: -20, bottom: 0 }}>
                             <defs>
                                 <linearGradient id="colorDiff" x1="0" y1="0" x2="0" y2="1">
                                     <stop offset="5%" stopColor="var(--accent-primary)" stopOpacity={0.08} />
@@ -80,14 +111,6 @@ function BottomPanels() {
                             <Line type="step" dataKey="baseline" stroke="#CBD5E1" strokeDasharray="5 5" strokeWidth={2} dot={false} />
                         </ComposedChart>
                     </ResponsiveContainer>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '12px', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <div style={{ width: 10, height: 10, backgroundColor: 'var(--accent-primary)', borderRadius: '2px' }} /> Actual
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <div style={{ width: 10, height: 2, borderTop: '2px dashed #CBD5E1' }} /> Baseline
-                    </div>
                 </div>
             </div>
 
@@ -119,13 +142,11 @@ function BottomPanels() {
                     marginBottom: '20px'
                 }}>
                     <svg viewBox="0 0 100 100" width="100%" height="100%">
-                        {/* Background Arc */}
                         <path d="M 20 80 a 45 45 0 1 1 60 0" fill="none" stroke="#F8FAFC" strokeWidth="10" strokeLinecap="round" />
-                        {/* Active Arc (approx 1.24/2.0 of way) */}
-                        <path d="M 20 80 a 45 45 0 1 1 60 0" fill="none" stroke="var(--accent-primary)" strokeWidth="10" strokeLinecap="round" strokeDasharray="210" strokeDashoffset="70" />
+                        <path d="M 20 80 a 45 45 0 1 1 60 0" fill="none" stroke="var(--accent-primary)" strokeWidth="10" strokeLinecap="round" strokeDasharray="210" strokeDashoffset={210 - (210 * Math.min((latestPue - 1) / 1, 1))} />
                     </svg>
                     <div style={{ position: 'absolute', textAlign: 'center', top: '40px' }}>
-                        <div style={{ fontSize: '32px', fontWeight: '700', fontFamily: 'var(--font-mono)', color: 'var(--accent-primary)' }}>1.24</div>
+                        <div style={{ fontSize: '32px', fontWeight: '700', fontFamily: 'var(--font-mono)', color: 'var(--accent-primary)' }}>{latestPue.toFixed(2)}</div>
                         <div style={{ fontSize: '11px', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '1px' }}>Current PUE</div>
                     </div>
                 </div>
@@ -133,14 +154,13 @@ function BottomPanels() {
                 {/* Sparkline */}
                 <div style={{ width: '100%', height: '40px' }}>
                     <ResponsiveContainer width="100%" height="100%">
-                        <AreaChart data={pueSparkline}>
+                        <AreaChart data={pueHistory.length > 0 ? pueHistory : [{val: 1.24}]}>
                             <defs>
                                 <linearGradient id="pueGrad" x1="0" y1="0" x2="0" y2="1">
                                     <stop offset="5%" stopColor="var(--accent-primary)" stopOpacity={0.08} />
                                     <stop offset="95%" stopColor="var(--accent-primary)" stopOpacity={0} />
                                 </linearGradient>
                             </defs>
-                            <Tooltip cursor={false} contentStyle={{ display: 'none' }} />
                             <Area type="monotone" dataKey="val" stroke="var(--accent-primary)" strokeWidth={2} fillOpacity={1} fill="url(#pueGrad)" activeDot={{ r: 4 }} />
                         </AreaChart>
                     </ResponsiveContainer>

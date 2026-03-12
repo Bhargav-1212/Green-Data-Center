@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Settings, Cpu, Zap, RotateCcw, Activity, ShieldCheck, PlayCircle, AlertCircle } from 'lucide-react';
+import { useWebSocketData } from '../context/WebSocketContext';
+import { useFilterContext } from '../context/FilterContext';
 import axios from 'axios';
 
 const getActionColor = (type) => {
@@ -14,32 +16,61 @@ const getActionColor = (type) => {
 };
 
 function AIOptimization() {
-    const [engineMode, setEngineMode] = useState('Auto');
+    const { actionLogs, facilityData } = useWebSocketData();
+    const { aiMode, setAiMode } = useFilterContext();
     const [actionHistory, setActionHistory] = useState([]);
+    
+    // Sliders
+    const [weights, setWeights] = useState({
+        energy: 85,
+        thermal: 95,
+        migration: 40,
+        utilization: 60
+    });
 
-    const fetchActions = async () => {
-        try {
-            const res = await axios.get('http://localhost:8000/api/actions');
-            const mapped = res.data.logs.map(log => ({
+    // Toggles
+    const [constraints, setConstraints] = useState({
+        migration: true,
+        cooling: true,
+        suspension: true,
+        approval: false
+    });
+
+    useEffect(() => {
+        if (actionLogs && actionLogs.length > 0) {
+            const mapped = actionLogs.map(log => ({
                 time: log.timestamp,
                 type: log.actionType,
                 source: log.agent,
                 target: log.target,
-                reason: 'Automated policy execution', // Hardcoded reason mapping just for UI
+                reason: 'Automated policy execution',
                 impact: log.impact,
                 status: log.status
             }));
             setActionHistory(mapped);
-        } catch (error) {
-            console.error("Error fetching AI actions:", error);
         }
-    };
+    }, [actionLogs]);
 
     useEffect(() => {
-        fetchActions();
-        const interval = setInterval(fetchActions, 10000); // 10s polling for logs
-        return () => clearInterval(interval);
+        // Fetch current approval setting
+        axios.get('http://localhost:8000/api/settings/approval')
+            .then(res => {
+                setConstraints(prev => ({ ...prev, approval: res.data.approval_required }));
+            })
+            .catch(err => console.error(err));
     }, []);
+
+    const toggleApproval = () => {
+        const newValue = !constraints.approval;
+        setConstraints({ ...constraints, approval: newValue });
+        
+        axios.post('http://localhost:8000/api/settings/approval', { enabled: newValue })
+            .catch(err => {
+                console.error(err);
+                // Revert on error
+                setConstraints(prev => ({ ...prev, approval: !newValue }));
+            });
+    };
 
 
     return (
@@ -47,7 +78,7 @@ function AIOptimization() {
             {/* Left Section: 60% */}
             <div style={{ flex: '6', display: 'flex', flexDirection: 'column', gap: '24px' }}>
                 
-                {/* RL Agent Control Panel */}
+                {/* Facility Performance Panel (Replaced RL Agent) */}
                 <div style={{
                     backgroundColor: 'var(--surface-light)',
                     borderRadius: '12px',
@@ -58,67 +89,42 @@ function AIOptimization() {
                 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <h2 style={{ fontSize: '18px', fontWeight: '600', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <Cpu size={22} color="var(--accent-primary)" />
-                            Reinforcement Learning Agent
+                            <Activity size={22} color="var(--accent-primary)" />
+                            Real-Time Facility Performance
                         </h2>
-                        <div style={{ display: 'flex', backgroundColor: '#F1F5F9', borderRadius: '8px', padding: '4px' }}>
-                            {['Auto', 'Manual', 'Learning'].map(mode => (
-                                <button 
-                                    key={mode}
-                                    onClick={() => setEngineMode(mode)}
-                                    style={{
-                                        padding: '8px 20px',
-                                        backgroundColor: engineMode === mode ? 'var(--surface-light)' : 'transparent',
-                                        color: engineMode === mode ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                                        borderRadius: '6px',
-                                        fontWeight: '600',
-                                        border: engineMode === mode ? '1px solid var(--border-light)' : 'none',
-                                        boxShadow: engineMode === mode ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
-                                        cursor: 'pointer',
-                                        fontSize: '13px'
-                                    }}
-                                >
-                                    {mode}
-                                </button>
-                            ))}
-                        </div>
+                        <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: '500' }}>Live dataset feed</span>
                     </div>
 
-                    <div style={{ display: 'flex', gap: '32px', alignItems: 'center' }}>
-                        {/* Live Reward Gauge */}
-                        <div style={{ position: 'relative', width: '160px', height: '160px', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
-                            <svg viewBox="0 0 100 100" width="100%" height="100%" style={{ transform: 'rotate(-90deg)' }}>
-                                <circle cx="50" cy="50" r="40" fill="none" stroke="#F1F5F9" strokeWidth="12" />
-                                <circle cx="50" cy="50" r="40" fill="none" stroke="var(--accent-primary)" strokeWidth="12" strokeDasharray="251.2" strokeDashoffset="45.2" strokeLinecap="round" />
-                            </svg>
-                            <div style={{ position: 'absolute', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                                <span style={{ fontSize: '36px', fontWeight: '700', fontFamily: 'var(--font-mono)', color: 'var(--text-primary)' }}>82</span>
-                                <span style={{ fontSize: '11px', color: 'var(--text-secondary)', textTransform: 'uppercase', fontWeight: '600' }}>Reward Score</span>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '20px' }}>
+                        {/* Inlet Temperature Card */}
+                        <div style={{ padding: '20px', backgroundColor: '#F8FAFC', borderRadius: '12px', border: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: '600', textTransform: 'uppercase' }}>Inlet Temperature</span>
+                            <div style={{ fontSize: '32px', fontWeight: '700', color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>
+                                {facilityData?.Inlet_Temperature?.toFixed(1) || '--'}°C
                             </div>
                         </div>
 
-                        {/* Stat Cards */}
-                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '16px', backgroundColor: '#F8FAFC', borderRadius: '8px', border: '1px solid var(--border-light)' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                    <Activity size={18} color="var(--accent-primary)" />
-                                    <span style={{ fontSize: '13px', fontWeight: '500', color: 'var(--text-secondary)' }}>Total Actions Taken Today</span>
-                                </div>
-                                <span style={{ fontSize: '18px', fontWeight: '700', fontFamily: 'var(--font-mono)', color: 'var(--text-primary)' }}>{actionHistory.length || 0}</span>
+                        {/* Cooling Power Card */}
+                        <div style={{ padding: '20px', backgroundColor: '#F8FAFC', borderRadius: '12px', border: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: '600', textTransform: 'uppercase' }}>Cooling Power</span>
+                            <div style={{ fontSize: '32px', fontWeight: '700', color: 'var(--accent-primary)', fontFamily: 'var(--font-mono)' }}>
+                                {facilityData?.Cooling_Unit_Power_kW?.toFixed(2) || '--'} kW
                             </div>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '16px', backgroundColor: '#F8FAFC', borderRadius: '8px', border: '1px solid var(--border-light)' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                    <RotateCcw size={18} color="var(--accent-primary)" />
-                                    <span style={{ fontSize: '13px', fontWeight: '500', color: 'var(--text-secondary)' }}>Successful Migrations</span>
-                                </div>
-                                <span style={{ fontSize: '18px', fontWeight: '700', fontFamily: 'var(--font-mono)', color: 'var(--text-primary)' }}>38</span>
+                        </div>
+
+                        {/* Chiller Usage Card */}
+                        <div style={{ padding: '20px', backgroundColor: '#F8FAFC', borderRadius: '12px', border: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: '600', textTransform: 'uppercase' }}>Chiller Usage</span>
+                            <div style={{ fontSize: '32px', fontWeight: '700', color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>
+                                {facilityData?.Chiller_Usage?.toFixed(1) || '--'}%
                             </div>
-                            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '16px', backgroundColor: '#F8FAFC', borderRadius: '8px', border: '1px solid var(--border-light)' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                                    <Zap size={18} color="var(--accent-primary)" />
-                                    <span style={{ fontSize: '13px', fontWeight: '500', color: 'var(--text-secondary)' }}>Energy Saved by AI</span>
-                                </div>
-                                <span style={{ fontSize: '18px', fontWeight: '700', fontFamily: 'var(--font-mono)', color: 'var(--accent-primary)' }}>45.2 kWh</span>
+                        </div>
+
+                        {/* Energy Cost Card */}
+                        <div style={{ padding: '20px', backgroundColor: '#F8FAFC', borderRadius: '12px', border: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                            <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: '600', textTransform: 'uppercase' }}>Total Energy Cost</span>
+                            <div style={{ fontSize: '32px', fontWeight: '700', color: '#10B981', fontFamily: 'var(--font-mono)' }}>
+                                ${facilityData?.Total_Energy_Cost?.toFixed(2) || '--'}
                             </div>
                         </div>
                     </div>
@@ -204,12 +210,12 @@ function AIOptimization() {
                         <h3 style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-primary)', marginBottom: '20px' }}>Reward Function Weights</h3>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                             {[
-                                { name: 'Energy Weight', value: 85 },
-                                { name: 'Thermal Safety Weight', value: 95 },
-                                { name: 'Migration Cost Weight', value: 40 },
-                                { name: 'Utilization Bonus Weight', value: 60 },
+                                { id: 'energy', name: 'Energy Weight', value: weights.energy },
+                                { id: 'thermal', name: 'Thermal Safety Weight', value: weights.thermal },
+                                { id: 'migration', name: 'Migration Cost Weight', value: weights.migration },
+                                { id: 'utilization', name: 'Utilization Bonus Weight', value: weights.utilization },
                             ].map(slider => (
-                                <div key={slider.name}>
+                                <div key={slider.id}>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
                                         <span style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: '500' }}>{slider.name}</span>
                                         <span style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', fontWeight: '600', color: 'var(--accent-primary)' }}>{slider.value}%</span>
@@ -217,7 +223,8 @@ function AIOptimization() {
                                     <input 
                                         type="range" 
                                         min="0" max="100" 
-                                        defaultValue={slider.value}
+                                        value={slider.value}
+                                        onChange={(e) => setWeights({...weights, [slider.id]: parseInt(e.target.value)})}
                                         style={{ width: '100%', accentColor: 'var(--accent-primary)', height: '4px' }}
                                     />
                                 </div>
@@ -232,20 +239,23 @@ function AIOptimization() {
                         <h3 style={{ fontSize: '14px', fontWeight: '600', color: 'var(--text-primary)', marginBottom: '20px' }}>Constraint Settings</h3>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                             {[
-                                { name: 'Enable Workload Migration', active: true },
-                                { name: 'Enable Cooling Control', active: true },
-                                { name: 'Enable Server Suspension', active: true },
-                                { name: 'Require Human Approval for Critical', active: false },
+                                { id: 'migration', name: 'Enable Workload Migration', active: constraints.migration },
+                                { id: 'cooling', name: 'Enable Cooling Control', active: constraints.cooling },
+                                { id: 'suspension', name: 'Enable Server Suspension', active: constraints.suspension },
+                                { id: 'approval', name: 'Require Human Approval for Critical', active: constraints.approval },
                             ].map(setting => (
-                                <div key={setting.name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <div key={setting.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                                     <span style={{ fontSize: '13px', color: 'var(--text-primary)', fontWeight: '500' }}>{setting.name}</span>
-                                    <div style={{
-                                        width: '40px', height: '22px', 
-                                        backgroundColor: setting.active ? 'var(--accent-primary)' : '#E2E8F0',
-                                        borderRadius: '11px',
-                                        position: 'relative', cursor: 'pointer',
-                                        transition: 'background-color 0.2s'
-                                    }}>
+                                    <div 
+                                        onClick={setting.id === 'approval' ? toggleApproval : () => setConstraints({...constraints, [setting.id]: !setting.active})}
+                                        style={{
+                                            width: '40px', height: '22px', 
+                                            backgroundColor: setting.active ? 'var(--accent-primary)' : '#E2E8F0',
+                                            borderRadius: '11px',
+                                            position: 'relative', cursor: 'pointer',
+                                            transition: 'background-color 0.2s'
+                                        }}
+                                    >
                                         <div style={{
                                             position: 'absolute', top: '2px', left: setting.active ? '20px' : '2px',
                                             width: '18px', height: '18px', backgroundColor: '#FFFFFF', borderRadius: '50%',

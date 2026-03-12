@@ -1,6 +1,9 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { Activity } from 'lucide-react';
+import { useWebSocketData } from '../context/WebSocketContext';
+import { useFilterContext } from '../context/FilterContext';
+import axios from 'axios';
 
 const forecastData = [
     { time: '10:00', 'SVR-05': 40, 'SVR-12': 38, 'SVR-03': 37, 'SVR-19': 35, 'SVR-08': 34 },
@@ -31,6 +34,70 @@ const getActionColor = (type) => {
 };
 
 function ChartsSection() {
+    const { actionLogs } = useWebSocketData();
+    const { aiMode } = useFilterContext();
+    const [realForecastData, setRealForecastData] = useState([]);
+    const [forecastKeys, setForecastKeys] = useState([]);
+
+    useEffect(() => {
+        const fetchForecast = () => {
+            axios.get('http://localhost:8000/api/forecast').then(res => {
+                const fData = res.data.forecasts;
+                // Get top 5 critical/warning
+                const top5 = [...fData]
+                    .sort((a, b) => b.current - a.current)
+                    .slice(0, 5);
+
+                const keys = top5.map(s => s.server_id);
+                setForecastKeys(keys);
+
+                const now = new Date();
+                const m0 = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+                now.setMinutes(now.getMinutes() + 5);
+                const m5 = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+                now.setMinutes(now.getMinutes() + 5);
+                const m10 = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+                now.setMinutes(now.getMinutes() + 5);
+                const m15 = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+
+                const row0 = { time: m0 };
+                const row5 = { time: m5 };
+                const row10 = { time: m10 };
+                const row15 = { time: m15 };
+
+                top5.forEach(s => {
+                    row0[s.server_id] = Number(s.current.toFixed(1));
+                    row5[s.server_id] = Number(s.m5.toFixed(1));
+                    row10[s.server_id] = Number(s.m10.toFixed(1));
+                    row15[s.server_id] = Number(s.m15.toFixed(1));
+                });
+
+                setRealForecastData([row0, row5, row10, row15]);
+            }).catch(e => console.error("Forecast Error:", e));
+        };
+
+        fetchForecast();
+        const interval = setInterval(fetchForecast, 10000);
+        return () => clearInterval(interval);
+    }, []);
+    
+    // Convert backend actionLogs to format needed here, or if empty use fallback
+    let liveActionLog = [];
+    if (actionLogs && actionLogs.length > 0) {
+        liveActionLog = actionLogs.map(log => ({
+            time: log.timestamp,
+            type: log.actionType,
+            server: log.target,
+            reason: 'Automated policy execution',
+            status: log.status
+        }));
+    } else {
+        liveActionLog = actionLog; // fallback to the static const above
+    }
+
+    // User requested "keep recent 5 activity in ai log in main dashboard"
+    liveActionLog = liveActionLog.slice(0, 5);
+
     return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', height: '100%' }}>
 
@@ -55,7 +122,7 @@ function ChartsSection() {
 
                 <div style={{ flex: 1, minHeight: '200px' }}>
                     <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={forecastData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
+                        <LineChart data={realForecastData.length > 0 ? realForecastData : forecastData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
                             <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
                             <XAxis dataKey="time" stroke="var(--text-muted)" fontSize={11} tickLine={false} axisLine={false} />
                             <YAxis stroke="var(--text-muted)" fontSize={11} tickLine={false} axisLine={false} domain={['dataMin - 2', 'dataMax + 2']} />
@@ -65,11 +132,10 @@ function ChartsSection() {
                                 labelStyle={{ color: 'var(--text-primary)', marginBottom: '8px' }}
                             />
                             <Legend iconType="circle" wrapperStyle={{ fontSize: '12px', color: 'var(--text-primary)' }} />
-                            <Line type="monotone" dataKey="SVR-05" stroke="#0EA5E9" strokeWidth={1.5} dot={false} activeDot={{ r: 6 }} />
-                            <Line type="monotone" dataKey="SVR-12" stroke="#38BDF8" strokeWidth={1.5} dot={false} activeDot={{ r: 6 }} />
-                            <Line type="monotone" dataKey="SVR-03" stroke="#7DD3FC" strokeWidth={1.5} dot={false} activeDot={{ r: 6 }} />
-                            <Line type="monotone" dataKey="SVR-19" stroke="#BAE6FD" strokeWidth={1.5} dot={false} activeDot={{ r: 6 }} />
-                            <Line type="monotone" dataKey="SVR-08" stroke="#0284C7" strokeWidth={1.5} dot={false} activeDot={{ r: 6 }} />
+                            {(forecastKeys.length > 0 ? forecastKeys : ['SVR-05', 'SVR-12', 'SVR-03', 'SVR-19', 'SVR-08']).map((key, i) => {
+                                const colors = ["#0EA5E9", "#38BDF8", "#7DD3FC", "#BAE6FD", "#0284C7"];
+                                return <Line key={key} type="monotone" dataKey={key} stroke={colors[i%colors.length]} strokeWidth={1.5} dot={false} activeDot={{ r: 6 }} />;
+                            })}
                         </LineChart>
                     </ResponsiveContainer>
                 </div>
@@ -99,8 +165,8 @@ function ChartsSection() {
                             </tr>
                         </thead>
                         <tbody>
-                            {actionLog.map((log, i) => (
-                                <tr key={i} style={{ borderBottom: i === actionLog.length - 1 ? 'none' : '1px solid var(--border-light)' }}>
+                            {liveActionLog.map((log, i) => (
+                                <tr key={i} style={{ borderBottom: i === liveActionLog.length - 1 ? 'none' : '1px solid var(--border-light)' }}>
                                     <td style={{ padding: '12px 0', fontFamily: 'var(--font-mono)', color: 'var(--text-muted)' }}>{log.time}</td>
                                     <td style={{ padding: '12px 0' }}>
                                         <span style={{

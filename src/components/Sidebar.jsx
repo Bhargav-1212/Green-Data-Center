@@ -7,6 +7,8 @@ import {
     Zap,
     FileText,
     Settings,
+    ShieldAlert,
+    Wrench,
     Cpu as Microchip
 } from 'lucide-react';
 import '../index.css';
@@ -15,6 +17,8 @@ const navItems = [
     { name: 'Dashboard', icon: LayoutDashboard },
     { name: 'Live Server Monitor', icon: Activity },
     { name: 'Temperature Forecast', icon: Thermometer },
+    { name: 'Anomaly Detection', icon: ShieldAlert },
+    { name: 'Predictive Maintenance', icon: Wrench },
     { name: 'AI Optimization', icon: Cpu },
     { name: 'Energy Analytics', icon: Zap },
     { name: 'Sustainability Report', icon: FileText },

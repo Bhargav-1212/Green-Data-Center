@@ -2,17 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Zap, Activity, Clock, BarChart2, PieChart, TrendingUp, Server } from 'lucide-react';
 import { AreaChart, Area, BarChart, Bar, LineChart, Line, PieChart as RePieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
 import axios from 'axios';
-
-// Static fallbacks for charts that don't have explicit ML endpoints yet
-const hourlyPUEFallback = Array.from({ length: 24 }, (_, i) => {
-    const time = i < 10 ? `0${i}:00` : `${i}:00`;
-    const val = 1.1 + (Math.random() * 0.4);
-    let color = '#BAE6FD';
-    if (val > 1.3) color = '#F59E0B';
-    else if (val > 1.2) color = '#7DD3FC';
-    else if (val < 1.15) color = '#0EA5E9';
-    return { time, val: val.toFixed(2), fill: color };
-});
+import { useFilterContext } from '../context/FilterContext';
 
 const energyBreakdown = [
     { name: 'Compute', value: 65, color: '#0EA5E9' },
@@ -21,12 +11,8 @@ const energyBreakdown = [
     { name: 'Lighting & Other', value: 2, color: '#E0F2FE' },
 ];
 
-const utilization24hFallback = Array.from({ length: 24 }, (_, i) => ({
-    time: i < 10 ? `0${i}:00` : `${i}:00`,
-    cpu: Math.floor(Math.random() * 40) + 40
-}));
-
 function EnergyAnalytics() {
+    const { dateRange } = useFilterContext();
     const [metrics, setMetrics] = useState({ pue: 1.21, total_power: 0, co2_avoided: 0 });
     const [topConsumers, setTopConsumers] = useState([]);
     const [energy7Days, setEnergy7Days] = useState([]);
@@ -63,6 +49,25 @@ function EnergyAnalytics() {
         const interval = setInterval(fetchAnalytics, 30000);
         return () => clearInterval(interval);
     }, []);
+
+    // Default to a 24-hour view for analytics sub-charts since Time Window is removed
+    let points = 24;
+    let labelFormat = (i) => i < 10 ? `0${i}:00` : `${i}:00`;
+
+    const hourlyPUEFallback = Array.from({ length: points }, (_, i) => {
+        const time = labelFormat(i);
+        const val = 1.1 + (Math.random() * 0.4);
+        let color = '#BAE6FD';
+        if (val > 1.3) color = '#F59E0B';
+        else if (val > 1.2) color = '#7DD3FC';
+        else if (val < 1.15) color = '#0EA5E9';
+        return { time, val: val.toFixed(2), fill: color };
+    });
+
+    const utilizationFallback = Array.from({ length: points }, (_, i) => ({
+        time: labelFormat(i),
+        cpu: Math.floor(Math.random() * 40) + 40
+    }));
 
     const maxPower = topConsumers.length > 0 ? topConsumers[0].power + 50 : 450;
 
@@ -146,7 +151,7 @@ function EnergyAnalytics() {
                 }}>
                     <h3 style={{ fontSize: '15px', fontWeight: '600', color: 'var(--text-primary)', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <BarChart2 size={18} color="var(--accent-primary)" />
-                        Hourly Average PUE
+                        Average PUE (Last 24 Hours)
                     </h3>
                     <div style={{ height: '240px' }}>
                         <ResponsiveContainer width="100%" height="100%">
@@ -219,11 +224,11 @@ function EnergyAnalytics() {
                 }}>
                     <h3 style={{ fontSize: '15px', fontWeight: '600', color: 'var(--text-primary)', marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <Activity size={18} color="var(--accent-primary)" />
-                        Server Utilization Trend (24h)
+                        Server Utilization Trend (Last 24 Hours)
                     </h3>
                     <div style={{ height: '240px' }}>
                         <ResponsiveContainer width="100%" height="100%">
-                            <LineChart data={utilization24hFallback} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
+                            <LineChart data={utilizationFallback} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
                                 <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
                                 <XAxis dataKey="time" stroke="var(--text-muted)" fontSize={10} tickLine={false} axisLine={false} minTickGap={20} />
                                 <YAxis stroke="var(--text-muted)" fontSize={10} tickLine={false} axisLine={false} domain={[0, 100]} />

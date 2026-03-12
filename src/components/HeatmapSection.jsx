@@ -1,40 +1,35 @@
 import React from 'react';
-import { Moon } from 'lucide-react';
-
-const generateServers = () => {
-    return Array.from({ length: 20 }, (_, i) => {
-        const id = `SVR-${(i + 1).toString().padStart(2, '0')}`;
-        let status = 'Safe';
-        let temp = Math.floor(Math.random() * 15) + 20; // 20-35
-        let cpu = Math.floor(Math.random() * 60) + 10;
-        let power = Math.floor(Math.random() * 200) + 80;
-        let isLowPower = false;
-
-        // Hardcode a few specific states for demonstration
-        if (i === 4 || i === 11) {
-            status = 'Critical';
-            temp = Math.floor(Math.random() * 5) + 38; // 38-42
-            cpu = Math.floor(Math.random() * 15) + 85; // 85-100
-            power = Math.floor(Math.random() * 100) + 300; // 300-400
-        } else if (i === 2 || i === 7 || i === 18) {
-            status = 'Warning';
-            temp = Math.floor(Math.random() * 5) + 33; // 33-37
-            cpu = Math.floor(Math.random() * 20) + 70; // 70-90
-            power = Math.floor(Math.random() * 100) + 200; // 200-300
-        } else if (i === 9 || i === 14 || i === 19) {
-            isLowPower = true;
-            cpu = Math.floor(Math.random() * 5) + 1;
-            power = Math.floor(Math.random() * 20) + 20;
-            temp = Math.floor(Math.random() * 5) + 18;
-        }
-
-        return { id, status, temp, cpu, power, isLowPower };
-    });
-};
-
-const servers = generateServers();
+import { Moon, Brain } from 'lucide-react';
+import { useWebSocketData } from '../context/WebSocketContext';
+import { useFilterContext } from '../context/FilterContext';
 
 function HeatmapSection() {
+    const { statusData } = useWebSocketData();
+    const { zone } = useFilterContext();
+    
+    // Fallback or mapped servers
+    let servers = statusData?.length > 0 ? statusData.map(s => ({
+        id: s.server_id,
+        status: s.risk_level,
+        temp: Math.round(s.temperature),
+        cpu: Math.round(s.cpu_utilization),
+        power: Math.round(s.power_draw),
+        isLowPower: Math.round(s.power_draw) < 80,
+        // Mocking an AI confidence score based on the risk level for the UI
+        aiConfidence: s.risk_level === 'Critical' ? 85 + Math.floor(Math.random()*10) : 92 + Math.floor(Math.random()*7)
+    })) : Array.from({ length: 20 }, (_, i) => ({
+        id: `SVR-${(i+1).toString().padStart(2, '0')}`,
+        status: 'Safe', temp: 25, cpu: 10, power: 100, isLowPower: false, aiConfidence: 95
+    }));
+
+    // Filter by Zone
+    if (zone === 'Rack Area A') {
+        servers = servers.slice(0, 6); // SVR-01 to SVR-06
+    } else if (zone === 'Rack Area B (High Density)') {
+        servers = servers.slice(6, 14); // SVR-07 to SVR-14
+    } else if (zone === 'Rack Area C') {
+        servers = servers.slice(14, 20); // SVR-15 to SVR-20
+    }
     return (
         <div style={{
             backgroundColor: 'var(--surface-light)',
@@ -45,7 +40,7 @@ function HeatmapSection() {
             boxShadow: '0 1px 3px rgba(0,0,0,0.08)'
         }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '20px' }}>
-                <h3 style={{ fontSize: '16px', fontWeight: '600' }}>Server Rack Heatmap</h3>
+                <h3 style={{ fontSize: '16px', fontWeight: '600' }}>Server Heatmap ({zone})</h3>
                 <div style={{ display: 'flex', gap: '16px', fontSize: '12px', color: 'var(--text-secondary)' }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: 'var(--accent-primary)' }}></div> Safe</span>
                     <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: 'var(--accent-amber)' }}></div> Warning</span>
@@ -72,7 +67,7 @@ function HeatmapSection() {
 }
 
 function ServerCard({ server }) {
-    const { id, status, temp, cpu, power, isLowPower } = server;
+    const { id, status, temp, cpu, power, isLowPower, aiConfidence } = server;
 
     let statusColor = 'var(--text-secondary)';
     let badgeBg = 'transparent';
@@ -100,6 +95,27 @@ function ServerCard({ server }) {
             opacity: isLowPower ? 0.6 : 1,
             boxShadow: '0 1px 3px rgba(0,0,0,0.08)'
         }}>
+            {/* AI Confidence Overlay */}
+            <div style={{
+                position: 'absolute',
+                top: '-8px',
+                right: '-8px',
+                backgroundColor: 'var(--surface-light)',
+                border: '1px solid var(--border-light)',
+                borderRadius: '12px',
+                padding: '2px 6px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px',
+                fontSize: '9px',
+                fontWeight: '600',
+                color: 'var(--accent-primary)',
+                boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
+            }}>
+                <Brain size={10} />
+                {aiConfidence}%
+            </div>
+
             {/* Top Row: ID and CPU Gauge */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', fontWeight: '600', color: 'var(--text-secondary)' }}>{id}</span>

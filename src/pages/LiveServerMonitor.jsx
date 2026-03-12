@@ -1,32 +1,39 @@
 import React, { useState, useEffect } from 'react';
 import { Server, AlertTriangle, Moon, Cpu, Search, Filter, ChevronDown, ChevronUp } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip as RechartsTooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import { useWebSocketData } from '../context/WebSocketContext';
+import { useFilterContext } from '../context/FilterContext';
 import axios from 'axios';
 
 function LiveServerMonitor() {
+    const { statusData } = useWebSocketData();
+    const { aiMode } = useFilterContext();
     const [serversData, setServersData] = useState([]);
     const [searchTerm, setSearchTerm] = useState('');
     const [riskFilter, setRiskFilter] = useState('All');
     const [expandedRow, setExpandedRow] = useState(null);
     const [loading, setLoading] = useState(true);
+    useEffect(() => {
+        if (statusData && statusData.length > 0) {
+            // Default to a 1-hour historical trend look since Time Window filter is removed
+            let numPoints = 30;
+            let intervalMins = 2; 
 
-    const fetchStatus = async () => {
-        try {
-            const res = await axios.get('http://localhost:8000/api/status');
-            
-            // Map the backend structure to the frontend table expectations
-            const mapped = res.data.servers.map(s => {
-                // Generate sparkline history mock based on current value to keep chart alive
-                const history = Array.from({ length: 15 }, (_, j) => ({
-                    time: `-${30 - j * 2}m`,
-                    cpu: Math.max(0, Math.min(100, s.cpu_utilization + (Math.random() * 10 - 5))),
-                    temp: Math.max(20, Math.min(50, s.temperature + (Math.random() * 2 - 1)))
-                }));
+            const mapped = statusData.map(s => {
+                const history = Array.from({ length: numPoints }, (_, j) => {
+                    const ago = (numPoints - 1 - j) * intervalMins;
+                    const suffix = ago >= 60 ? `${Math.floor(ago/60)}h` : `${ago}m`;
+                    return {
+                        time: `-${suffix}`,
+                        cpu: Math.max(0, Math.min(100, s.cpu_utilization + (Math.random() * 10 - 5))),
+                        temp: Math.max(20, Math.min(50, s.temperature + (Math.random() * 2 - 1)))
+                    };
+                });
                 
                 return {
                     id: s.server_id,
                     cpu: Math.round(s.cpu_utilization),
-                    memory: 45 + Math.floor(Math.random() * 20), // Simulated
+                    memory: 45 + Math.floor(Math.random() * 20),
                     inlet: 22,
                     outlet: Math.round(s.temperature),
                     power: Math.round(s.power_draw),
@@ -35,20 +42,10 @@ function LiveServerMonitor() {
                     history
                 };
             });
-            
             setServersData(mapped);
             setLoading(false);
-        } catch (error) {
-            console.error("Error fetching live server status:", error);
-            setLoading(false);
         }
-    };
-
-    useEffect(() => {
-        fetchStatus();
-        const interval = setInterval(fetchStatus, 30000); // 30s polling
-        return () => clearInterval(interval);
-    }, []);
+    }, [statusData]);
 
     // Filter Logic
     const filteredServers = serversData.filter(s => {
@@ -199,21 +196,27 @@ function LiveServerMonitor() {
                                             <td style={{ padding: '16px 24px' }}>
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                                     <div style={{ width: '60px', height: '6px', backgroundColor: '#E2E8F0', borderRadius: '3px', overflow: 'hidden' }}>
-                                                        <div style={{ width: `${server.cpu}%`, height: '100%', backgroundColor: 'var(--accent-primary)' }} />
+                                                        <div style={{ width: `${server.status === 'Idle' ? 0 : server.cpu}%`, height: '100%', backgroundColor: 'var(--accent-primary)' }} />
                                                     </div>
-                                                    <span style={{ fontFamily: 'var(--font-mono)', width: '35px' }}>{server.cpu}%</span>
+                                                    <span style={{ fontFamily: 'var(--font-mono)', width: '35px' }}>
+                                                        {server.status === 'Idle' ? '--' : `${server.cpu}%`}
+                                                    </span>
                                                 </div>
                                             </td>
                                             <td style={{ padding: '16px 24px' }}>
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                                     <div style={{ width: '60px', height: '6px', backgroundColor: '#E2E8F0', borderRadius: '3px', overflow: 'hidden' }}>
-                                                        <div style={{ width: `${server.memory}%`, height: '100%', backgroundColor: 'var(--accent-primary)' }} />
+                                                        <div style={{ width: `${server.status === 'Idle' ? 0 : server.memory}%`, height: '100%', backgroundColor: 'var(--accent-primary)' }} />
                                                     </div>
-                                                    <span style={{ fontFamily: 'var(--font-mono)', width: '35px' }}>{server.memory}%</span>
+                                                    <span style={{ fontFamily: 'var(--font-mono)', width: '35px' }}>
+                                                        {server.status === 'Idle' ? '--' : `${server.memory}%`}
+                                                    </span>
                                                 </div>
                                             </td>
-                                            <td style={{ padding: '16px 24px', fontFamily: 'var(--font-mono)' }}>
-                                                {server.inlet}° / <span style={{ color: server.outlet > 35 ? 'var(--accent-amber)' : 'inherit' }}>{server.outlet}°</span>
+                                            <td style={{ padding: '16px 24px', fontFamily: 'var(--font-mono)', color: server.status === 'Idle' ? 'var(--text-muted)' : 'inherit' }}>
+                                                {server.status === 'Idle' ? '-- / --' : (
+                                                    <>{server.inlet}° / <span style={{ color: server.outlet > 35 ? 'var(--accent-amber)' : 'inherit' }}>{server.outlet}°</span></>
+                                                )}
                                             </td>
                                             <td style={{ padding: '16px 24px', fontFamily: 'var(--font-mono)' }}>{server.power}W</td>
                                             <td style={{ padding: '16px 24px', fontFamily: 'var(--font-mono)' }}>{server.queue}</td>
@@ -232,8 +235,53 @@ function LiveServerMonitor() {
                                                 </span>
                                             </td>
                                             <td style={{ padding: '16px 24px', textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
-                                                <button style={{ padding: '6px 12px', backgroundColor: '#F8FAFC', border: '1px solid var(--border-light)', borderRadius: '6px', fontSize: '12px', fontWeight: '500', color: 'var(--text-secondary)', marginRight: '8px', cursor: 'pointer' }}>Migrate</button>
-                                                <button style={{ padding: '6px 12px', backgroundColor: '#FEF2F2', border: '1px solid #FECACA', borderRadius: '6px', fontSize: '12px', fontWeight: '500', color: 'var(--accent-red)', cursor: 'pointer' }}>Suspend</button>
+                                                <button 
+                                                    disabled={aiMode === 'Observation Only'}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        axios.post('http://localhost:8000/api/override', {
+                                                            server_id: server.id,
+                                                            action: 'Migrate'
+                                                        }).then(() => {
+                                                            alert(`Successfully MIGRATED workloads from ${server.id}`);
+                                                        }).catch(err => alert('Failed to migrate: ' + err.message));
+                                                    }}
+                                                    style={{ 
+                                                        padding: '6px 12px', 
+                                                        backgroundColor: aiMode === 'Observation Only' ? '#F1F5F9' : '#F8FAFC', 
+                                                        border: '1px solid var(--border-light)', 
+                                                        borderRadius: '6px', fontSize: '12px', fontWeight: '500', 
+                                                        color: aiMode === 'Observation Only' ? '#CBD5E1' : 'var(--text-secondary)', 
+                                                        marginRight: '8px', 
+                                                        cursor: aiMode === 'Observation Only' ? 'not-allowed' : 'pointer',
+                                                        opacity: aiMode === 'Observation Only' ? 0.6 : 1
+                                                    }}
+                                                >
+                                                    Migrate
+                                                </button>
+                                                <button 
+                                                    disabled={aiMode === 'Observation Only'}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        axios.post('http://localhost:8000/api/override', {
+                                                            server_id: server.id,
+                                                            action: 'Suspend'
+                                                        }).then(() => {
+                                                            alert(`Successfully SUSPENDED server ${server.id}`);
+                                                        }).catch(err => alert('Failed to suspend: ' + err.message));
+                                                    }}
+                                                    style={{ 
+                                                        padding: '6px 12px', 
+                                                        backgroundColor: aiMode === 'Observation Only' ? '#F1F5F9' : '#FEF2F2', 
+                                                        border: aiMode === 'Observation Only' ? '1px solid var(--border-light)' : '1px solid #FECACA', 
+                                                        borderRadius: '6px', fontSize: '12px', fontWeight: '500', 
+                                                        color: aiMode === 'Observation Only' ? '#CBD5E1' : 'var(--accent-red)', 
+                                                        cursor: aiMode === 'Observation Only' ? 'not-allowed' : 'pointer',
+                                                        opacity: aiMode === 'Observation Only' ? 0.6 : 1
+                                                    }}
+                                                >
+                                                    Suspend
+                                                </button>
                                             </td>
                                         </tr>
 
@@ -244,7 +292,7 @@ function LiveServerMonitor() {
                                                     <div style={{ display: 'flex', gap: '24px', height: '160px' }}>
                                                         {/* CPU History Sparkline */}
                                                         <div style={{ flex: 1, backgroundColor: 'var(--surface-light)', padding: '16px', borderRadius: '8px', border: '1px solid var(--border-light)' }}>
-                                                            <h4 style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px', fontWeight: '600', textTransform: 'uppercase' }}>CPU Trend (Last 30m)</h4>
+                                                            <h4 style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px', fontWeight: '600', textTransform: 'uppercase' }}>CPU Trend (Last 1 Hour)</h4>
                                                             <ResponsiveContainer width="100%" height="100%">
                                                                 <AreaChart data={server.history} margin={{ top: 5, right: 0, left: -20, bottom: 0 }}>
                                                                     <defs>
@@ -263,7 +311,7 @@ function LiveServerMonitor() {
                                                         </div>
                                                         {/* Temp History Sparkline */}
                                                         <div style={{ flex: 1, backgroundColor: 'var(--surface-light)', padding: '16px', borderRadius: '8px', border: '1px solid var(--border-light)' }}>
-                                                            <h4 style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px', fontWeight: '600', textTransform: 'uppercase' }}>Temperature Trend (Last 30m)</h4>
+                                                            <h4 style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px', fontWeight: '600', textTransform: 'uppercase' }}>Temperature Trend (Last 1 Hour)</h4>
                                                             <ResponsiveContainer width="100%" height="100%">
                                                                 <AreaChart data={server.history} margin={{ top: 5, right: 0, left: -20, bottom: 0 }}>
                                                                      <defs>

@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Bell, ChevronDown, Calendar, Database, Clock, Zap } from 'lucide-react';
+import { Bell, ChevronDown, Calendar, Database, Clock, Zap, X, Check, Activity } from 'lucide-react';
+import axios from 'axios';
+import { useFilterContext } from '../context/FilterContext';
 import '../index.css';
 
 function Header() {
     const [time, setTime] = useState(new Date());
+    const { dateRange, setDateRange, zone, setZone, aiMode, setAiMode } = useFilterContext();
 
     useEffect(() => {
         const timer = setInterval(() => setTime(new Date()), 1000);
@@ -83,28 +86,18 @@ function Header() {
                 backgroundColor: '#F8FAFC'
             }}>
                 <FilterDropdown 
-                    icon={<Calendar size={16} color="var(--text-secondary)" />} 
-                    label="Date Range" 
-                    initialValue="Today (Live)" 
-                    options={['Today (Live)', 'Yesterday', 'Last 7 Days', 'Last 30 Days']}
-                />
-                <FilterDropdown 
                     icon={<Database size={16} color="var(--text-secondary)" />} 
                     label="Zone" 
-                    initialValue="Rack Area B (High Density)" 
+                    value={zone}
+                    setValue={setZone}
                     options={['All Zones', 'Rack Area A', 'Rack Area B (High Density)', 'Rack Area C']}
-                />
-                <FilterDropdown 
-                    icon={<Clock size={16} color="var(--text-secondary)" />} 
-                    label="Time Window" 
-                    initialValue="Last 1 Hour" 
-                    options={['Last 15 Mins', 'Last 1 Hour', 'Last 12 Hours', 'Last 24 Hours']}
                 />
                 <div style={{ marginLeft: 'auto' }}>
                     <FilterDropdown 
                         icon={<Zap size={16} color="var(--accent-primary)" />} 
                         label="AI Mode" 
-                        initialValue="Auto-Optimize" 
+                        value={aiMode}
+                        setValue={setAiMode}
                         highlight={true} 
                         options={['Auto-Optimize', 'Manual Override', 'Observation Only']}
                     />
@@ -114,9 +107,8 @@ function Header() {
     );
 }
 
-function FilterDropdown({ icon, label, initialValue, options, highlight }) {
+function FilterDropdown({ icon, label, value, setValue, options, highlight }) {
     const [isOpen, setIsOpen] = useState(false);
-    const [value, setValue] = useState(initialValue);
     const [hover, setHover] = useState(false);
 
     // Close dropdown when clicking outside
@@ -206,53 +198,134 @@ function FilterDropdown({ icon, label, initialValue, options, highlight }) {
 
 function NotificationDropdown() {
     const [isOpen, setIsOpen] = useState(false);
-    
+    const [auditLogs, setAuditLogs] = useState([]);
+    const [readIds, setReadIds] = useState(new Set());
+
     useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (isOpen && !event.target.closest('.notif-dropdown')) setIsOpen(false);
+        const fetchAudit = () => {
+            axios.get('http://localhost:8000/api/audit')
+                .then(res => setAuditLogs(res.data.audit_logs))
+                .catch(err => console.error(err));
         };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => document.removeEventListener('mousedown', handleClickOutside);
-    }, [isOpen]);
+        fetchAudit();
+        const interval = setInterval(fetchAudit, 10000); // 10s polling
+        return () => clearInterval(interval);
+    }, []);
+
+    const unreadCount = auditLogs.filter(l => !readIds.has(l.id)).length;
+
+    const markAllRead = () => {
+        const newRead = new Set(readIds);
+        auditLogs.forEach(l => newRead.add(l.id));
+        setReadIds(newRead);
+    };
+
+    const markRead = (id) => {
+        const newRead = new Set(readIds);
+        newRead.add(id);
+        setReadIds(newRead);
+    };
 
     return (
         <div className="notif-dropdown" style={{ position: 'relative' }}>
-            <div onClick={() => setIsOpen(!isOpen)} style={{ position: 'relative', cursor: 'pointer', color: 'var(--text-secondary)' }}>
+            <div onClick={() => setIsOpen(true)} style={{ position: 'relative', cursor: 'pointer', color: 'var(--text-secondary)' }}>
                 <Bell size={24} />
-                <div style={{
-                    position: 'absolute', top: '0', right: '0', width: '8px', height: '8px',
-                    backgroundColor: '#EF4444', borderRadius: '50%', border: '2px solid var(--surface-light)'
-                }} />
+                {unreadCount > 0 && (
+                    <div style={{
+                        position: 'absolute', top: '-4px', right: '-4px', width: '18px', height: '18px',
+                        backgroundColor: '#EF4444', borderRadius: '50%', color: 'white', fontSize: '10px',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold',
+                        border: '2px solid var(--surface-light)'
+                    }}>
+                        {unreadCount > 9 ? '9+' : unreadCount}
+                    </div>
+                )}
             </div>
 
+            {/* Slide-in Overlay */}
             {isOpen && (
                 <div style={{
-                    position: 'absolute', top: '100%', right: 0, marginTop: '12px', width: '300px',
-                    backgroundColor: 'var(--surface-light)', border: '1px solid var(--border-light)',
-                    borderRadius: '8px', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)', zIndex: 50,
-                    display: 'flex', flexDirection: 'column', overflow: 'hidden'
+                    position: 'fixed', top: 0, right: 0, bottom: 0, width: '400px',
+                    backgroundColor: 'var(--surface-light)', boxShadow: '-4px 0 15px rgba(0,0,0,0.1)',
+                    zIndex: 1000, display: 'flex', flexDirection: 'column',
+                    transform: 'translateX(0)', transition: 'transform 0.3s ease-in-out',
+                    borderLeft: '1px solid var(--border-light)'
                 }}>
-                    <div style={{ padding: '16px', borderBottom: '1px solid var(--border-light)', fontWeight: '600', color: 'var(--text-primary)' }}>
-                        Notifications (2 New)
+                    <div style={{ padding: '24px', borderBottom: '1px solid var(--border-light)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <Bell size={20} color="var(--accent-primary)" />
+                            <h3 style={{ fontSize: '18px', fontWeight: '600', color: 'var(--text-primary)' }}>Notification Center</h3>
+                        </div>
+                        <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+                            <span 
+                                onClick={async () => {
+                                    if(window.confirm("Clear all notifications?")) {
+                                        try {
+                                            await axios.delete('http://localhost:8000/api/audit/clear');
+                                            setAuditLogs([]);
+                                        } catch (err) {
+                                            console.error(err);
+                                        }
+                                    }
+                                }} 
+                                style={{ fontSize: '12px', color: '#EF4444', cursor: 'pointer', fontWeight: '500' }}
+                            >
+                                Delete All
+                            </span>
+                            <span onClick={markAllRead} style={{ fontSize: '12px', color: 'var(--accent-primary)', cursor: 'pointer', fontWeight: '500' }}>Mark all read</span>
+                            <X size={20} color="var(--text-secondary)" cursor="pointer" onClick={() => setIsOpen(false)} />
+                        </div>
                     </div>
-                    <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-light)', backgroundColor: '#F8FAFC', cursor: 'pointer' }}>
-                        <div style={{ fontSize: '13px', fontWeight: '500', color: 'var(--text-primary)' }}>Critical Temperature Alert</div>
-                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>SVR-12 approaching 40°C threshold.</div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>2 mins ago</div>
-                    </div>
-                    <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border-light)', backgroundColor: '#F8FAFC', cursor: 'pointer' }}>
-                        <div style={{ fontSize: '13px', fontWeight: '500', color: 'var(--text-primary)' }}>AI Migration Complete</div>
-                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Successfully migrated workloads to Rack B.</div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>15 mins ago</div>
-                    </div>
-                    <div style={{ padding: '12px 16px', cursor: 'pointer' }}>
-                        <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>System backup successful</div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>3 hours ago</div>
-                    </div>
-                    <div style={{ padding: '12px', textAlign: 'center', borderTop: '1px solid var(--border-light)', fontSize: '12px', color: 'var(--accent-primary)', fontWeight: '500', cursor: 'pointer', backgroundColor: '#F8FAFC' }}>
-                        Mark all as read
+                    
+                    <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', backgroundColor: '#F8FAFC' }}>
+                        {auditLogs.length === 0 ? (
+                            <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>No recent events.</div>
+                        ) : (
+                            auditLogs.map(log => {
+                                const isUnread = !readIds.has(log.id);
+                                return (
+                                    <div key={log.id} 
+                                        onClick={() => markRead(log.id)}
+                                        style={{ 
+                                            padding: '16px 24px', 
+                                            borderBottom: '1px solid var(--border-light)', 
+                                            backgroundColor: isUnread ? '#FFFFFF' : 'transparent',
+                                            cursor: 'pointer',
+                                            borderLeft: isUnread ? '3px solid var(--accent-primary)' : '3px solid transparent',
+                                            transition: 'background-color 0.2s'
+                                        }}
+                                        onMouseEnter={(e) => e.currentTarget.style.backgroundColor = isUnread ? '#F1F5F9' : '#F1F5F9'}
+                                        onMouseLeave={(e) => e.currentTarget.style.backgroundColor = isUnread ? '#FFFFFF' : 'transparent'}
+                                    >
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
+                                            <div style={{ fontSize: '14px', fontWeight: isUnread ? '600' : '500', color: 'var(--text-primary)' }}>{log.action_type}</div>
+                                            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>{new Date(log.timestamp).toLocaleTimeString()}</div>
+                                        </div>
+                                        <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '8px' }}>{log.trigger_reason}</div>
+                                        
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                            <div style={{ fontSize: '12px', fontFamily: 'var(--font-mono)', color: 'var(--text-primary)', padding: '2px 8px', backgroundColor: '#E2E8F0', borderRadius: '4px' }}>
+                                                {log.target || 'System'}
+                                            </div>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: log.outcome === 'Success' ? '#10B981' : 'var(--text-secondary)' }}>
+                                                {log.outcome === 'Success' && <Check size={12} />}
+                                                {log.outcome}
+                                            </div>
+                                        </div>
+                                    </div>
+                                );
+                            })
+                        )}
                     </div>
                 </div>
+            )}
+            
+            {/* Backdrop */}
+            {isOpen && (
+                <div 
+                    onClick={() => setIsOpen(false)}
+                    style={{ position: 'fixed', top: 0, left: 0, right: '400px', bottom: 0, backgroundColor: 'rgba(0,0,0,0.2)', zIndex: 999 }}
+                />
             )}
         </div>
     );

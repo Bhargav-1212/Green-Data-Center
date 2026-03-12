@@ -20,6 +20,25 @@ class ServerMetric(Base):
     # Risk label will be added in phase 3, but we can add the column now or later
     risk_label = Column(String, nullable=True)
 
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id = Column(Integer, primary_key=True, index=True)
+    timestamp = Column(DateTime, index=True, default=datetime.utcnow)
+    action_type = Column(String, index=True) # e.g., "AI Decision", "Manual Override", "System Event"
+    trigger_reason = Column(String)
+    model_confidence = Column(Float, nullable=True)
+    outcome = Column(String)
+    target = Column(String, nullable=True)
+
+class BaselineMetric(Base):
+    __tablename__ = "baseline_metrics"
+
+    id = Column(Integer, primary_key=True, index=True)
+    timestamp = Column(DateTime, index=True, default=datetime.utcnow)
+    total_power = Column(Float)
+    pue = Column(Float)
+
 Base.metadata.create_all(bind=engine)
 
 def save_snapshot(snapshot_data):
@@ -36,6 +55,22 @@ def save_snapshot(snapshot_data):
             )
             metrics.append(metric)
         db.add_all(metrics)
+        db.commit()
+    finally:
+        db.close()
+
+def log_audit_event(action_type: str, trigger_reason: str, outcome: str, target: str = None, model_confidence: float = None):
+    db = SessionLocal()
+    try:
+        log_entry = AuditLog(
+            timestamp=datetime.now(),
+            action_type=action_type,
+            trigger_reason=trigger_reason,
+            model_confidence=model_confidence,
+            outcome=outcome,
+            target=target
+        )
+        db.add(log_entry)
         db.commit()
     finally:
         db.close()

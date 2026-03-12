@@ -4,6 +4,7 @@ import {
     ComposedChart, Line, BarChart, Bar, Cell
 } from 'recharts';
 import { Zap, Activity, Server, Clock } from 'lucide-react';
+import { useWebSocketData } from '../context/WebSocketContext';
 import '../index.css';
 
 const energyData = Array.from({ length: 24 }, (_, i) => {
@@ -17,14 +18,28 @@ const pueSparkline = [
     { val: 1.4 }, { val: 1.38 }, { val: 1.35 }, { val: 1.3 }, { val: 1.28 }, { val: 1.25 }, { val: 1.24 }
 ];
 
-const workloadData = [
-    { category: 'Critical', value: 3, fill: 'var(--accent-red)' },
-    { category: 'Warning', value: 5, fill: 'var(--accent-amber)' },
-    { category: 'Safe', value: 9, fill: 'var(--accent-green)' },
-    { category: 'Idle', value: 3, fill: 'var(--text-muted)' }
-];
 
 function BottomPanels() {
+    const { statusData } = useWebSocketData();
+
+    // Dynamically calculate Node Health Distribution
+    const counts = { Critical: 0, Warning: 0, Safe: 0, Idle: 0 };
+    if (statusData && statusData.length > 0) {
+        statusData.forEach(s => {
+            if (s.risk_level === 'Critical') counts.Critical++;
+            else if (s.risk_level === 'Warning') counts.Warning++;
+            else if (s.risk_level === 'Idle') counts.Idle++;
+            else counts.Safe++;
+        });
+    }
+
+    const workloadData = [
+        { category: 'Critical', value: counts.Critical, fill: 'var(--accent-red)' },
+        { category: 'Warning', value: counts.Warning, fill: 'var(--accent-amber)' },
+        { category: 'Safe', value: counts.Safe, fill: 'var(--accent-primary)' },
+        { category: 'Idle', value: counts.Idle, fill: 'var(--text-muted)' }
+    ];
+
     return (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '24px' }}>
 

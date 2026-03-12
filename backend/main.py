@@ -173,6 +173,8 @@ async def background_simulator_loop():
                         row["risk_level"] = risk_label
                         
                         # Inference: Anomaly Detection
+                        # Pass facility context for cooling efficiency checks
+                        row["facility_data"] = sim.current_facility_data
                         anomaly_res = anomaly_detector.predict(row)
                         row["is_anomaly"] = anomaly_res["is_anomaly"]
                         row["anomaly_score"] = anomaly_res["score"]

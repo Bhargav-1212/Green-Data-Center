@@ -27,46 +27,66 @@ class DataCenterSimulator:
         for i in range(1, num_servers + 1):
             self.servers.append({
                 "server_id": f"SVR-{i:02d}",
-                "cpu_utilization": random.uniform(5.0, 20.0), # Initial low load
-                "temperature": random.uniform(20.0, 25.0), # Initial cool temp
-                "power_draw": random.uniform(50.0, 100.0), # Initial idle power
+                "cpu_utilization": random.uniform(5.0, 20.0),
+                "temperature": random.uniform(20.0, 25.0),
+                "power_draw": random.uniform(50.0, 100.0),
+                "memory_gb": random.uniform(4.0, 8.0), # New: Memory state
                 "base_load": random.uniform(10.0, 40.0),
                 "is_hotspot": False,
                 "cycles_since_hotspot": 0,
-                "steps_since_temp_update": random.randint(0, 5) # Stagger updates
+                "steps_since_temp_update": random.randint(0, 5),
+                "anomaly_type": None, # [None, 'silent_power', 'memory_leak', 'unusual_idle']
+                "anomaly_step": 0
             })
         
         self.current_time = datetime.now()
+        self.facility_anomaly = None # ['cooling_inefficiency']
         
     def step(self):
         """Advances the simulation by one time step."""
         self.current_time += timedelta(seconds=30)
         snapshot = []
         
+        # Randomly trigger a facility anomaly
+        if random.random() < 0.01:
+            self.facility_anomaly = 'cooling_inefficiency'
+        elif random.random() < 0.05:
+            self.facility_anomaly = None
+
         if self.use_csv and self.df is not None and not self.df.empty:
-            # Replay line by line from CSV, treat as facility average and add noise for 20 servers
             row = self.df.iloc[self.current_idx]
+            
+            inlet = float(row.get('Inlet_Temperature(°C)', 24.0))
+            outlet = float(row.get('Outlet_Temperature(°C)', 28.0))
+            
+            # Scenario: Cooling System Inefficiency
+            if self.facility_anomaly == 'cooling_inefficiency':
+                outlet += 8.0 # Artificial gap increase
             
             self.current_facility_data = {
                 "Timestamp": str(row.get('Timestamp', '')),
                 "Server_Workload": float(row.get('Server_Workload(%)', 50.0)),
-                "Inlet_Temperature": float(row.get('Inlet_Temperature(°C)', 24.0)),
-                "Outlet_Temperature": float(row.get('Outlet_Temperature(°C)', 28.0)),
+                "Inlet_Temperature": inlet,
+                "Outlet_Temperature": outlet,
                 "Ambient_Temperature": float(row.get('Ambient_Temperature(°C)', 21.0)),
                 "Cooling_Unit_Power_kW": float(row.get('Cooling_Unit_Power_Consumption(kW)', 1.0)),
                 "Chiller_Usage": float(row.get('Chiller_Usage(%)', 90.0)),
                 "AHU_Usage": float(row.get('AHU_Usage(%)', 50.0)),
                 "Total_Energy_Cost": float(row.get('Total_Energy_Cost($)', 0.1)),
-                "Temperature_Deviation": float(row.get('Temperature_Deviation(°C)', 2.0))
+                "Temperature_Deviation": float(row.get('Temperature_Deviation(°C)', 2.0)),
+                "facility_anomaly": self.facility_anomaly
             }
             
             base_cpu = self.current_facility_data["Server_Workload"]
             base_temp = self.current_facility_data["Inlet_Temperature"]
-            # Power in kW -> Convert to Watts per server approx (1kW total facility? that's low, assume kW per rack, let's just make it proportional to CPU)
-            # Actually looking at the data, it says 0.98 kW etc. Let's scale it to watts roughly 50-400W per server.
             base_power_w = 100 + (base_cpu * 2.5) 
             
             for server in self.servers:
+                # Randomly trigger server anomalies
+                if server["anomaly_type"] is None and random.random() < 0.005:
+                    server["anomaly_type"] = random.choice(['silent_power', 'memory_leak', 'unusual_idle'])
+                    server["anomaly_step"] = 0
+
                 if server["is_hotspot"]:
                     target_cpu = random.uniform(85.0, 99.0)
                     target_temp = base_temp + random.uniform(10.0, 15.0)
@@ -74,14 +94,34 @@ class DataCenterSimulator:
                     if server["cycles_since_hotspot"] > 10:
                         server["is_hotspot"] = False
                 else:
-                    # add small noise to represent individual server variation vs average
                     target_cpu = max(1.0, min(base_cpu + random.uniform(-15.0, 15.0), 100.0))
                     target_temp = base_temp + random.uniform(-2.0, 3.0)
                 
                 target_power = base_power_w + random.uniform(-20.0, 20.0)
-                
+                target_mem = server["memory_gb"] # Stay flat usually
+
+                # SCENARIO LOGIC
+                if server["anomaly_type"] == 'silent_power':
+                    target_cpu = 20.0 + random.uniform(-2, 2)
+                    target_power = 450.0 + random.uniform(-20, 20)
+                    server["anomaly_step"] += 1
+                    if server["anomaly_step"] > 20: server["anomaly_type"] = None
+
+                elif server["anomaly_type"] == 'memory_leak':
+                    target_cpu = 15.0 + random.uniform(-2, 2)
+                    target_mem = server["memory_gb"] + 2.5 # Rapid leak
+                    server["anomaly_step"] += 1
+                    if target_mem > 128: server["anomaly_type"] = None
+
+                elif server["anomaly_type"] == 'unusual_idle':
+                    target_cpu = 5.0 + (5.0 if random.random() < 0.3 else 0) # spikes
+                    target_power = 150.0 + random.uniform(-10, 10)
+                    server["anomaly_step"] += 1
+                    if server["anomaly_step"] > 20: server["anomaly_type"] = None
+
                 # Smooth transitions
                 server["cpu_utilization"] += (target_cpu - server["cpu_utilization"]) * 0.4
+                server["memory_gb"] += (target_mem - server["memory_gb"]) * 0.5
                 
                 # Temperature update logic: Only update every 6 cycles (3 minutes)
                 server["steps_since_temp_update"] += 1
@@ -96,10 +136,11 @@ class DataCenterSimulator:
                     "server_id": server["server_id"],
                     "cpu_utilization": round(server["cpu_utilization"], 2),
                     "temperature": round(server["temperature"], 2),
-                    "power_draw": round(server["power_draw"], 2)
+                    "power_draw": round(server["power_draw"], 2),
+                    "memory_gb": round(server["memory_gb"], 2),
+                    "anomaly_type": server["anomaly_type"]
                 })
             
-            # Loop dataset
             self.current_idx += 1
             if self.current_idx >= len(self.df):
                 self.current_idx = 0

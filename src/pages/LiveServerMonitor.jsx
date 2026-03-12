@@ -33,7 +33,7 @@ function LiveServerMonitor() {
                 return {
                     id: s.server_id,
                     cpu: Math.round(s.cpu_utilization),
-                    memory: 45 + Math.floor(Math.random() * 20),
+                    memory_gb: s.memory_gb || 0,
                     inlet: 22,
                     outlet: Math.round(s.temperature),
                     power: Math.round(s.power_draw),
@@ -206,10 +206,10 @@ function LiveServerMonitor() {
                                             <td style={{ padding: '16px 24px' }}>
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                                                     <div style={{ width: '60px', height: '6px', backgroundColor: '#E2E8F0', borderRadius: '3px', overflow: 'hidden' }}>
-                                                        <div style={{ width: `${server.status === 'Idle' ? 0 : server.memory}%`, height: '100%', backgroundColor: 'var(--accent-primary)' }} />
+                                                        <div style={{ width: `${server.status === 'Idle' ? 0 : Math.min((server.memory_gb / 128) * 100, 100)}%`, height: '100%', backgroundColor: 'var(--accent-primary)' }} />
                                                     </div>
                                                     <span style={{ fontFamily: 'var(--font-mono)', width: '35px' }}>
-                                                        {server.status === 'Idle' ? '--' : `${server.memory}%`}
+                                                        {server.status === 'Idle' ? '--' : `${server.memory_gb.toFixed(0)}GB`}
                                                     </span>
                                                 </div>
                                             </td>
